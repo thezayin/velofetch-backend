@@ -19,13 +19,19 @@ class Settings(BaseSettings):
     tmp_download_dir: str = "/tmp/velofetch"
     max_file_size_mb: int = 500
     max_playlist_items: int = 50
+    tmp_cleanup_max_age_seconds: int = 900  # 15 minutes
 
-    # External Services (populated in later phases)
+    # Redis & Security
     redis_url: str = "redis://localhost:6379/0"
-    r2_endpoint_url: str = ""
-    r2_bucket_name: str = ""
     turnstile_secret_key: str = ""
     sentry_dsn: str = ""
+
+    # Cloudflare R2 (leave empty in local dev to use local fallback)
+    r2_endpoint_url: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket_name: str = "velofetch-temp"
+    r2_presigned_ttl_seconds: int = 900
 
 
 @lru_cache

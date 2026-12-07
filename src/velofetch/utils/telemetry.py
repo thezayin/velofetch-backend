@@ -1,6 +1,5 @@
 import os
 import shutil
-from typing import Any
 
 import sentry_sdk
 from fastapi import FastAPI

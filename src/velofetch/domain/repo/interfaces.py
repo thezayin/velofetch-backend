@@ -29,6 +29,12 @@ class DownloadQueueRepository(ABC):
         """Fetch current status and signed R2 download URL for a job."""
 
 
+class MediaStorageRepository(ABC):
+    @abstractmethod
+    async def store_and_sign(self, local_path: str, download_filename: str) -> str:
+        """Upload finished media file to object storage and return a presigned download URL."""
+
+
 class ContactRepository(ABC):
     @abstractmethod
     async def save_submission(self, submission: ContactSubmission) -> str:

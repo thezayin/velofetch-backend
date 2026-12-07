@@ -209,3 +209,18 @@ async def get_public_config(settings: SettingsDep) -> PublicConfigResponse:
         max_file_size_mb=settings.max_file_size_mb,
         supported_platforms=["tiktok", "instagram", "youtube", "facebook", "twitter", "generic"],
     )
+
+
+import os
+
+from fastapi.responses import FileResponse
+
+
+@router.get("/files/{filename}", include_in_schema=False)
+async def serve_local_dev_file(filename: str, settings: SettingsDep) -> FileResponse:
+    """Serves temporary local files in development mode when R2 is not configured."""
+    safe_name = os.path.basename(filename)
+    full_path = os.path.join(settings.tmp_download_dir, safe_name)
+    if not os.path.isfile(full_path):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File expired or missing.")
+    return FileResponse(path=full_path, filename=safe_name)
