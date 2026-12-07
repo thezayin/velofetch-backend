@@ -34,10 +34,16 @@ class Settings(BaseSettings):
     r2_presigned_ttl_seconds: int = 900
 
     # Network Resilience (Proxy Pool, Optional Cookie Jar & Retries)
-    proxy_urls_csv: str = ""  # Comma-separated HTTP/SOCKS5 proxies, e.g. "http://user:pass@host:port"
-    cookies_file_path: str = ""  # Optional Netscape cookies.txt path for authenticated sessions
+    proxy_urls_csv: str = ""
+    cookies_file_path: str = ""
     ytdlp_max_retries: int = 3
     ytdlp_socket_timeout_seconds: int = 20
+
+    # Firebase Firestore & Email Alerts (optional in local dev)
+    firebase_credentials_path: str = ""
+    firebase_project_id: str = ""
+    resend_api_key: str = ""
+    admin_alert_email: str = ""
 
     @property
     def proxy_pool(self) -> list[str]:

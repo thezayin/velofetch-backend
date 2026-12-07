@@ -1,11 +1,13 @@
+import os
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import FileResponse
 
 from velofetch.data.repo.extractor_repo import YtDlpExtractorRepositoryImpl
 from velofetch.data.repo.queue_and_compliance_repo import (
-    RedisComplianceRepositoryImpl,
-    RedisContactRepositoryImpl,
+    HybridComplianceRepositoryImpl,
+    HybridContactRepositoryImpl,
     RedisDownloadQueueRepositoryImpl,
 )
 from velofetch.domain.entities.errors import (
@@ -48,23 +50,28 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 def get_inspect_usecase(request: Request, settings: SettingsDep) -> InspectUrlUseCase:
     redis = request.app.state.redis
+    firestore_db = getattr(request.app.state, "firestore", None)
     return InspectUrlUseCaseImpl(
-        compliance_repo=RedisComplianceRepositoryImpl(redis),
+        compliance_repo=HybridComplianceRepositoryImpl(redis, firestore_db),
         extractor_repo=YtDlpExtractorRepositoryImpl(settings),
     )
 
 
 def get_download_usecase(request: Request) -> PrepareDownloadUseCase:
     redis = request.app.state.redis
+    firestore_db = getattr(request.app.state, "firestore", None)
     return PrepareDownloadUseCaseImpl(
-        compliance_repo=RedisComplianceRepositoryImpl(redis),
+        compliance_repo=HybridComplianceRepositoryImpl(redis, firestore_db),
         queue_repo=RedisDownloadQueueRepositoryImpl(redis),
     )
 
 
-def get_contact_usecase(request: Request) -> SubmitContactUseCase:
+def get_contact_usecase(request: Request, settings: SettingsDep) -> SubmitContactUseCase:
     redis = request.app.state.redis
-    return SubmitContactUseCaseImpl(contact_repo=RedisContactRepositoryImpl(redis))
+    firestore_db = getattr(request.app.state, "firestore", None)
+    return SubmitContactUseCaseImpl(
+        contact_repo=HybridContactRepositoryImpl(redis, settings, firestore_db)
+    )
 
 
 InspectUseCaseDep = Annotated[InspectUrlUseCase, Depends(get_inspect_usecase)]
@@ -209,11 +216,6 @@ async def get_public_config(settings: SettingsDep) -> PublicConfigResponse:
         max_file_size_mb=settings.max_file_size_mb,
         supported_platforms=["tiktok", "instagram", "youtube", "facebook", "twitter", "generic"],
     )
-
-
-import os
-
-from fastapi.responses import FileResponse
 
 
 @router.get("/files/{filename}", include_in_schema=False)

@@ -1,12 +1,14 @@
+import asyncio
 import json
 import uuid
 from collections.abc import Awaitable
 from datetime import UTC, datetime
-from typing import cast
+from typing import Any, cast
 
 import nh3
 from redis.asyncio import Redis
 
+from velofetch.data.datasources.email_notifier import send_contact_alert_email
 from velofetch.domain.entities.media import (
     ContactSubmission,
     DownloadJob,
@@ -17,9 +19,13 @@ from velofetch.domain.repo.interfaces import (
     ContactRepository,
     DownloadQueueRepository,
 )
+from velofetch.utils.config import Settings
+from velofetch.utils.logger import get_logger
 from velofetch.utils.url_security import extract_registered_domain, validate_public_url
 
+log = get_logger(__name__)
 JOB_TTL_SECONDS = 1800  # 30 minutes
+DMCA_CACHE_TTL_SECONDS = 300  # 5 minutes
 
 
 class RedisDownloadQueueRepositoryImpl(DownloadQueueRepository):
@@ -64,40 +70,102 @@ class RedisDownloadQueueRepositoryImpl(DownloadQueueRepository):
         )
 
 
-class RedisComplianceRepositoryImpl(ComplianceRepository):
-    """Fast <1ms DMCA blocklist check backed by Redis Set (synced from Firestore)."""
+class HybridComplianceRepositoryImpl(ComplianceRepository):
+    """Checks Redis first (<1ms); on cache miss, queries Firestore dmca_blocklist and caches."""
 
-    def __init__(self, redis: Redis) -> None:
+    def __init__(self, redis: Redis, firestore_db: Any | None = None) -> None:
         self._redis = redis
+        self._db = firestore_db
 
     async def is_blocked(self, url: str) -> bool:
-        domain = extract_registered_domain(url)
+        clean_url = url.strip()
+        domain = extract_registered_domain(clean_url)
+
         is_domain_blocked = await cast(
             Awaitable[int], self._redis.sismember("velofetch:dmca:domains", domain)
         )
         is_url_blocked = await cast(
-            Awaitable[int], self._redis.sismember("velofetch:dmca:urls", url.strip())
+            Awaitable[int], self._redis.sismember("velofetch:dmca:urls", clean_url)
         )
-        return bool(is_domain_blocked or is_url_blocked)
+        if is_domain_blocked or is_url_blocked:
+            return True
+
+        if self._db is None:
+            return False
+
+        blocked_in_firestore = await asyncio.to_thread(
+            self._check_firestore_sync, domain, clean_url
+        )
+        if blocked_in_firestore:
+            await cast(Awaitable[int], self._redis.sadd("velofetch:dmca:domains", domain))
+            await cast(
+                Awaitable[bool],
+                self._redis.expire("velofetch:dmca:domains", DMCA_CACHE_TTL_SECONDS),
+            )
+        return blocked_in_firestore
+
+    def _check_firestore_sync(self, domain: str, clean_url: str) -> bool:
+        try:
+            doc = self._db.collection("dmca_blocklist").document(domain).get()
+            if doc.exists:
+                return True
+            query = (
+                self._db.collection("dmca_blocklist")
+                .where("blocked_url", "==", clean_url)
+                .limit(1)
+                .get()
+            )
+            return len(list(query)) > 0
+        except Exception as exc:  # noqa: BLE001
+            log.warning("firestore_dmca_lookup_failed", domain=domain, error=str(exc))
+            return False
 
 
-class RedisContactRepositoryImpl(ContactRepository):
-    """Stores sanitized GDPR contact submissions (mirrored to Firestore in production)."""
+class HybridContactRepositoryImpl(ContactRepository):
+    """Persists sanitized GDPR contact messages to Firestore + Redis and sends email alert."""
 
-    def __init__(self, redis: Redis) -> None:
+    def __init__(
+        self,
+        redis: Redis,
+        settings: Settings,
+        firestore_db: Any | None = None,
+    ) -> None:
         self._redis = redis
+        self._settings = settings
+        self._db = firestore_db
 
     async def save_submission(self, submission: ContactSubmission) -> str:
         record_id = f"contact-{uuid.uuid4().hex[:12]}"
+        clean_name = nh3.clean(submission.name, tags=set())
+        clean_message = nh3.clean(submission.message, tags=set())
+
         clean_payload = {
             "id": record_id,
-            "name": nh3.clean(submission.name, tags=set()),
+            "name": clean_name,
             "email": submission.email,
-            "message": nh3.clean(submission.message, tags=set()),
+            "message": clean_message,
             "consent_timestamp": submission.consent_timestamp.isoformat(),
         }
+
         await cast(
             Awaitable[int],
             self._redis.hset("velofetch:gdpr:contacts", record_id, json.dumps(clean_payload)),
         )
+
+        if self._db is not None:
+            await asyncio.to_thread(self._write_firestore_sync, record_id, clean_payload)
+
+        await send_contact_alert_email(
+            self._settings,
+            reference_id=record_id,
+            sender_name=clean_name,
+            sender_email=submission.email,
+            message=clean_message,
+        )
         return record_id
+
+    def _write_firestore_sync(self, record_id: str, payload: dict[str, Any]) -> None:
+        try:
+            self._db.collection("gdpr_contacts").document(record_id).set(payload)
+        except Exception as exc:  # noqa: BLE001
+            log.error("firestore_contact_write_failed", record_id=record_id, error=str(exc))

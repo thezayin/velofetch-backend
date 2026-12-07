@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import Redis
 
+from velofetch.data.datasources.firebase_client import init_firestore_client
 from velofetch.presentation.routes.api_v1 import router as v1_router
 from velofetch.utils.config import get_settings
 from velofetch.utils.logger import configure_logging, get_logger
@@ -20,6 +21,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging(settings.log_level)
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
     app.state.redis = redis
+    app.state.firestore = init_firestore_client(settings)
     log.info("velofetch_api_started", env=settings.app_env)
     try:
         yield
