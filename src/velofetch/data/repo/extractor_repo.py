@@ -1,8 +1,7 @@
 import asyncio
 from typing import Any
 
-import yt_dlp
-
+from velofetch.data.datasources.ytdlp_options import YtDlpClient
 from velofetch.domain.entities.errors import ExtractionError
 from velofetch.domain.entities.media import (
     MediaFormat,
@@ -19,24 +18,28 @@ log = get_logger(__name__)
 
 
 class YtDlpExtractorRepositoryImpl(MediaExtractorRepository):
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, client: YtDlpClient | None = None) -> None:
         self._settings = settings
+        self._client = client or YtDlpClient(settings)
 
     async def inspect_url(self, url: str) -> PageScanResult:
         safe_url = await validate_public_url(url)
         platform = detect_platform(safe_url)
 
-        ydl_opts: dict[str, Any] = {
+        extra_opts: dict[str, Any] = {
             "extract_flat": "in_playlist",
             "noplaylist": False,
             "playlistend": self._settings.max_playlist_items,
-            "quiet": True,
-            "no_warnings": True,
             "skip_download": True,
         }
 
         try:
-            info = await asyncio.to_thread(self._extract_sync, safe_url, ydl_opts)
+            info = await asyncio.to_thread(
+                self._client.extract_info_with_retry,
+                safe_url,
+                download=False,
+                extra_opts=extra_opts,
+            )
         except Exception as exc:
             log.warning("yt_dlp_inspect_failed", platform=platform.value, error=str(exc))
             raise ExtractionError("Could not extract video information from this link.") from exc
@@ -66,12 +69,6 @@ class YtDlpExtractorRepositoryImpl(MediaExtractorRepository):
             is_multi_video=False,
             items=(single_item,),
         )
-
-    @staticmethod
-    def _extract_sync(url: str, opts: dict[str, Any]) -> dict[str, Any]:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            result = ydl.extract_info(url, download=False)
-            return dict(result) if result else {}
 
     def _map_entry_to_item(
         self, entry: dict[str, Any], fallback_url: str, platform: Platform
