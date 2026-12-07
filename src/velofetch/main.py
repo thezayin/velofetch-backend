@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,6 +9,7 @@ from redis.asyncio import Redis
 from velofetch.presentation.routes.api_v1 import router as v1_router
 from velofetch.utils.config import get_settings
 from velofetch.utils.logger import configure_logging, get_logger
+from velofetch.utils.telemetry import get_tmp_disk_usage_percent, init_observability
 
 log = get_logger(__name__)
 
@@ -40,11 +42,16 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
     )
+    init_observability(app, settings)
     app.include_router(v1_router)
 
     @app.get("/health")
-    async def health_check() -> dict[str, str]:
-        return {"status": "ok"}
+    async def health_check() -> dict[str, Any]:
+        disk_pct = get_tmp_disk_usage_percent(settings.tmp_download_dir)
+        return {
+            "status": "degraded" if disk_pct > 85.0 else "ok",
+            "tmp_disk_used_percent": disk_pct,
+        }
 
     return app
 
