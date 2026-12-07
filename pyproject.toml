@@ -5,8 +5,18 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "aioboto3>=15.5.0",
+    "arq>=0.28.0",
+    "curl-cffi>=0.17.0",
+    "dnspython>=2.9.2",
+    "firebase-admin>=7.8.0",
+    "nh3>=0.3.8",
     "pydantic-settings>=2.16.4",
+    "redis>=5.3.1",
     "structlog>=26.1.0",
+    "tenacity>=9.2.1",
+    "tldextract>=5.4.0",
+    "yt-dlp>=2026.12.6",
 ]
 
 [project.scripts]
@@ -23,3 +33,6 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.6",
 ]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
