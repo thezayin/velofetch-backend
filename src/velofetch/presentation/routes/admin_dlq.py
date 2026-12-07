@@ -46,6 +46,17 @@ class DlqReplayResponse(BaseModel):
     message: str
 
 
+class DlqBulkReplayResponse(BaseModel):
+    replayed_count: int
+    job_ids: list[str]
+    message: str
+
+
+class DlqPurgeResponse(BaseModel):
+    purged_count: int
+    message: str
+
+
 def _get_redis(request: Request) -> Redis:
     redis: Redis | None = getattr(request.app.state, "redis", None)
     if redis is None:
@@ -54,6 +65,23 @@ def _get_redis(request: Request) -> Redis:
             detail="Redis connection is unavailable.",
         )
     return redis
+
+
+def _reset_payload_for_replay(payload: dict[str, Any]) -> tuple[str, int]:
+    replay_count = int(payload.get("replay_count", 0)) + 1
+    payload.update(
+        {
+            "status": JobStatus.QUEUED.value,
+            "stage": "queued",
+            "progress": 0,
+            "error_message": None,
+            "download_url": None,
+            "downloaded_bytes": 0,
+            "upload_bytes": 0,
+            "replay_count": replay_count,
+        }
+    )
+    return json.dumps(payload), replay_count
 
 
 @router.get("", response_model=DlqListResponse)
@@ -94,6 +122,57 @@ async def list_dlq_jobs(
     )
 
 
+@router.post("/replay-all", response_model=DlqBulkReplayResponse)
+async def replay_all_dlq_jobs(
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> DlqBulkReplayResponse:
+    """Pop up to `limit` failed jobs from the DLQ (oldest first) and re-enqueue them."""
+    redis = _get_redis(request)
+    replayed_ids: list[str] = []
+
+    for _ in range(limit):
+        raw_str = await cast(Awaitable[str | None], redis.rpop(DLQ_KEY))
+        if raw_str is None:
+            break
+        try:
+            parsed = json.loads(raw_str)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(parsed, dict) or "job_id" not in parsed:
+            continue
+
+        job_id = str(parsed["job_id"])
+        serialized, _ = _reset_payload_for_replay(parsed)
+
+        await redis.setex(f"velofetch:job:{job_id}", 1800, serialized)
+        await redis.publish(f"velofetch:events:{job_id}", serialized)
+        await cast(Awaitable[int], redis.lpush(QUEUE_KEY, serialized))
+        replayed_ids.append(job_id)
+
+    log.info("dlq_bulk_replayed", replayed_count=len(replayed_ids))
+    return DlqBulkReplayResponse(
+        replayed_count=len(replayed_ids),
+        job_ids=replayed_ids,
+        message=f"Re-queued {len(replayed_ids)} job(s) from the dead-letter queue.",
+    )
+
+
+@router.delete("", response_model=DlqPurgeResponse)
+async def purge_dlq_jobs(request: Request) -> DlqPurgeResponse:
+    """Permanently delete all entries currently stored in the dead-letter queue."""
+    redis = _get_redis(request)
+    purged = int(await cast(Awaitable[int], redis.llen(DLQ_KEY)))
+    if purged > 0:
+        await redis.delete(DLQ_KEY)
+
+    log.warning("dlq_purged", purged_count=purged)
+    return DlqPurgeResponse(
+        purged_count=purged,
+        message=f"Purged {purged} job(s) from the dead-letter queue.",
+    )
+
+
 @router.post("/{job_id}/replay", response_model=DlqReplayResponse)
 async def replay_dlq_job(job_id: str, request: Request) -> DlqReplayResponse:
     """Remove a failed job from the DLQ, reset its status to queued, and re-enqueue it."""
@@ -125,20 +204,7 @@ async def replay_dlq_job(job_id: str, request: Request) -> DlqReplayResponse:
             detail=f"Job '{job_id}' was already removed or replayed by another request.",
         )
 
-    replay_count = int(matched_payload.get("replay_count", 0)) + 1
-    matched_payload.update(
-        {
-            "status": JobStatus.QUEUED.value,
-            "stage": "queued",
-            "progress": 0,
-            "error_message": None,
-            "download_url": None,
-            "downloaded_bytes": 0,
-            "upload_bytes": 0,
-            "replay_count": replay_count,
-        }
-    )
-    serialized = json.dumps(matched_payload)
+    serialized, replay_count = _reset_payload_for_replay(matched_payload)
 
     await redis.setex(f"velofetch:job:{job_id}", 1800, serialized)
     await redis.publish(f"velofetch:events:{job_id}", serialized)
