@@ -6,6 +6,7 @@ import sentry_sdk
 from fastapi import FastAPI
 from prometheus_client import Counter, Histogram
 from prometheus_fastapi_instrumentator import Instrumentator
+from sentry_sdk.types import Event, Hint
 
 from velofetch.utils.config import Settings
 
@@ -23,14 +24,16 @@ DOWNLOAD_DURATION_SECONDS = Histogram(
 )
 
 
-def _scrub_sentry_event(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:
+def _scrub_sentry_event(event: Event, hint: Hint) -> Event | None:
     """Strip PII, user IPs, and sensitive headers before sending to Sentry."""
-    if "request" in event:
-        event["request"].pop("cookies", None)
-        event["request"].pop("env", None)
-        headers = event["request"].get("headers", {})
-        for sensitive in ("x-forwarded-for", "cf-connecting-ip", "authorization", "cookie"):
-            headers.pop(sensitive, None)
+    req = event.get("request")
+    if isinstance(req, dict):
+        req.pop("cookies", None)
+        req.pop("env", None)
+        headers = req.get("headers")
+        if isinstance(headers, dict):
+            for sensitive in ("x-forwarded-for", "cf-connecting-ip", "authorization", "cookie"):
+                headers.pop(sensitive, None)
     event.pop("user", None)
     return event
 
@@ -41,7 +44,6 @@ def init_observability(app: FastAPI, settings: Settings) -> None:
             dsn=settings.sentry_dsn,
             environment=settings.app_env,
             traces_sample_rate=0.1,
-            send_default_pii=False,
             before_send=_scrub_sentry_event,
         )
 

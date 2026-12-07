@@ -57,7 +57,7 @@ async def process_single_job(redis: Redis, raw_payload: str, settings: Settings)
         )
         await redis.setex(f"velofetch:job:{job_id}", 1800, json.dumps(data))
         log.info("download_job_ready", job_id=job_id, platform=platform, elapsed_s=round(elapsed, 2))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         EXTRACTION_COUNTER.labels(platform=platform, outcome="failed").inc()
         data.update({"status": JobStatus.FAILED.value, "error_message": str(exc)})
         await redis.setex(f"velofetch:job:{job_id}", 1800, json.dumps(data))
