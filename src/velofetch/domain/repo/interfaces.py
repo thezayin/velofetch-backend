@@ -22,7 +22,13 @@ class MediaExtractorRepository(ABC):
 class DownloadQueueRepository(ABC):
     @abstractmethod
     async def enqueue_download(self, source_url: str, format_id: str) -> DownloadJob:
-        """Push a download + merge job onto the background queue."""
+        """Push a single download + merge job onto the background queue."""
+
+    @abstractmethod
+    async def enqueue_batch_download(
+        self, source_urls: list[str], format_id: str
+    ) -> DownloadJob:
+        """Push a multi-video batch ZIP job onto the background queue."""
 
     @abstractmethod
     async def get_job_status(self, job_id: str) -> DownloadJob | None:
@@ -32,7 +38,7 @@ class DownloadQueueRepository(ABC):
 class MediaStorageRepository(ABC):
     @abstractmethod
     async def store_and_sign(self, local_path: str, download_filename: str) -> str:
-        """Upload finished media file to object storage and return a presigned download URL."""
+        """Upload finished media/archive file to storage and return a presigned URL."""
 
 
 class ContactRepository(ABC):

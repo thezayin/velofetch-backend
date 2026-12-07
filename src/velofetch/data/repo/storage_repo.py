@@ -12,7 +12,7 @@ log = get_logger(__name__)
 
 
 class R2MediaStorageRepositoryImpl(MediaStorageRepository):
-    """Uploads finished media to Cloudflare R2 ($0 egress) and returns a presigned URL."""
+    """Uploads finished media or ZIP archives to Cloudflare R2 ($0 egress)."""
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
@@ -31,6 +31,13 @@ class R2MediaStorageRepositoryImpl(MediaStorageRepository):
         session = aioboto3.Session()
         boto_config = Config(signature_version="s3v4", retries={"max_attempts": 3})
 
+        if local_path.endswith(".zip"):
+            content_type = "application/zip"
+        elif local_path.endswith(".mp3"):
+            content_type = "audio/mpeg"
+        else:
+            content_type = "video/mp4"
+
         async with session.client(
             "s3",
             endpoint_url=self._settings.r2_endpoint_url,
@@ -39,7 +46,6 @@ class R2MediaStorageRepositoryImpl(MediaStorageRepository):
             config=boto_config,
             region_name="auto",
         ) as s3:
-            content_type = "audio/mpeg" if local_path.endswith(".mp3") else "video/mp4"
             await s3.upload_file(
                 Filename=local_path,
                 Bucket=self._settings.r2_bucket_name,

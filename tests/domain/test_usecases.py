@@ -53,6 +53,18 @@ class FakeQueueRepo(DownloadQueueRepository):
         self._jobs[job.job_id] = job
         return job
 
+    async def enqueue_batch_download(
+        self, source_urls: list[str], format_id: str
+    ) -> DownloadJob:
+        job = DownloadJob(
+            job_id="batch-999",
+            source_url=source_urls[0],
+            format_id=format_id,
+            status=JobStatus.QUEUED,
+        )
+        self._jobs[job.job_id] = job
+        return job
+
     async def get_job_status(self, job_id: str) -> DownloadJob | None:
         return self._jobs.get(job_id)
 
@@ -88,6 +100,12 @@ async def test_prepare_download_and_missing_job() -> None:
 
     job = await usecase.enqueue("https://tiktok.com/@demo/video/1", "1080p")
     assert job.status == JobStatus.QUEUED
+
+    batch_job = await usecase.enqueue_batch(
+        ["https://tiktok.com/@demo/video/1", "https://tiktok.com/@demo/video/2"],
+        "1080p",
+    )
+    assert batch_job.job_id == "batch-999"
 
     fetched = await usecase.get_status(job.job_id)
     assert fetched.job_id == "job-123"

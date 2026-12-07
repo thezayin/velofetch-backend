@@ -11,7 +11,11 @@ from velofetch.domain.repo.interfaces import (
 class PrepareDownloadUseCase(ABC):
     @abstractmethod
     async def enqueue(self, source_url: str, format_id: str) -> DownloadJob:
-        """Check compliance and enqueue a background download job."""
+        """Check compliance and enqueue a single background download job."""
+
+    @abstractmethod
+    async def enqueue_batch(self, source_urls: list[str], format_id: str) -> DownloadJob:
+        """Check compliance for all URLs and enqueue a batch ZIP download job."""
 
     @abstractmethod
     async def get_status(self, job_id: str) -> DownloadJob:
@@ -32,6 +36,15 @@ class PrepareDownloadUseCaseImpl(PrepareDownloadUseCase):
         if await self._compliance_repo.is_blocked(cleaned_url):
             raise BlockedDomainError("This URL or domain is restricted due to a DMCA notice.")
         return await self._queue_repo.enqueue_download(cleaned_url, format_id)
+
+    async def enqueue_batch(self, source_urls: list[str], format_id: str) -> DownloadJob:
+        cleaned_urls = [u.strip() for u in source_urls if u.strip()]
+        for url in cleaned_urls:
+            if await self._compliance_repo.is_blocked(url):
+                raise BlockedDomainError(
+                    f"URL '{url}' is restricted due to a DMCA notice."
+                )
+        return await self._queue_repo.enqueue_batch_download(cleaned_urls, format_id)
 
     async def get_status(self, job_id: str) -> DownloadJob:
         job = await self._queue_repo.get_job_status(job_id)

@@ -24,8 +24,8 @@ from velofetch.utils.logger import get_logger
 from velofetch.utils.url_security import extract_registered_domain, validate_public_url
 
 log = get_logger(__name__)
-JOB_TTL_SECONDS = 1800  # 30 minutes
-DMCA_CACHE_TTL_SECONDS = 300  # 5 minutes
+JOB_TTL_SECONDS = 1800
+DMCA_CACHE_TTL_SECONDS = 300
 
 
 class RedisDownloadQueueRepositoryImpl(DownloadQueueRepository):
@@ -43,7 +43,32 @@ class RedisDownloadQueueRepositoryImpl(DownloadQueueRepository):
         )
         payload = {
             "job_id": job.job_id,
+            "job_type": "single",
             "source_url": job.source_url,
+            "format_id": job.format_id,
+            "status": job.status.value,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        await self._redis.setex(f"velofetch:job:{job_id}", JOB_TTL_SECONDS, json.dumps(payload))
+        await cast(Awaitable[int], self._redis.lpush("velofetch:queue:downloads", json.dumps(payload)))
+        return job
+
+    async def enqueue_batch_download(
+        self, source_urls: list[str], format_id: str
+    ) -> DownloadJob:
+        safe_urls = [await validate_public_url(u) for u in source_urls]
+        job_id = str(uuid.uuid4())
+        job = DownloadJob(
+            job_id=job_id,
+            source_url=safe_urls[0],
+            format_id=format_id,
+            status=JobStatus.QUEUED,
+        )
+        payload = {
+            "job_id": job.job_id,
+            "job_type": "batch_zip",
+            "source_url": safe_urls[0],
+            "source_urls": safe_urls,
             "format_id": job.format_id,
             "status": job.status.value,
             "created_at": datetime.now(UTC).isoformat(),
@@ -105,12 +130,15 @@ class HybridComplianceRepositoryImpl(ComplianceRepository):
         return blocked_in_firestore
 
     def _check_firestore_sync(self, domain: str, clean_url: str) -> bool:
+        db = self._db
+        if db is None:
+            return False
         try:
-            doc = self._db.collection("dmca_blocklist").document(domain).get()
+            doc = db.collection("dmca_blocklist").document(domain).get()
             if doc.exists:
                 return True
             query = (
-                self._db.collection("dmca_blocklist")
+                db.collection("dmca_blocklist")
                 .where("blocked_url", "==", clean_url)
                 .limit(1)
                 .get()
@@ -165,7 +193,10 @@ class HybridContactRepositoryImpl(ContactRepository):
         return record_id
 
     def _write_firestore_sync(self, record_id: str, payload: dict[str, Any]) -> None:
+        db = self._db
+        if db is None:
+            return
         try:
-            self._db.collection("gdpr_contacts").document(record_id).set(payload)
+            db.collection("gdpr_contacts").document(record_id).set(payload)
         except Exception as exc:  # noqa: BLE001
             log.error("firestore_contact_write_failed", record_id=record_id, error=str(exc))

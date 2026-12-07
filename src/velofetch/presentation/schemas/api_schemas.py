@@ -44,6 +44,11 @@ class DownloadRequest(BaseModel):
     format_id: str = Field(default="bestvideo+bestaudio/best", max_length=128)
 
 
+class BatchDownloadRequest(BaseModel):
+    source_urls: list[str] = Field(..., min_length=1, max_length=20)
+    format_id: str = Field(default="bestvideo+bestaudio/best", max_length=128)
+
+
 class DownloadJobResponse(BaseModel):
     job_id: str
     status: JobStatus

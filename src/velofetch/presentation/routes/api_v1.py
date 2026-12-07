@@ -31,6 +31,7 @@ from velofetch.domain.usecase.submit_contact import (
 )
 from velofetch.presentation.middleware.security import rate_limiter, verify_turnstile
 from velofetch.presentation.schemas.api_schemas import (
+    BatchDownloadRequest,
     ContactRequest,
     ContactResponse,
     DownloadJobResponse,
@@ -155,6 +156,30 @@ async def enqueue_download(
 ) -> DownloadJobResponse:
     try:
         job = await usecase.enqueue(body.source_url, body.format_id)
+    except DomainError as exc:
+        _raise_http_for_domain_error(exc)
+
+    return DownloadJobResponse(
+        job_id=job.job_id,
+        status=job.status,
+        download_url=job.download_url,
+        filename=job.filename,
+        error_message=job.error_message,
+        expires_at=job.expires_at,
+    )
+
+
+@router.post(
+    "/download/batch",
+    response_model=DownloadJobResponse,
+    dependencies=[Depends(rate_limiter(limit_per_minute=5))],
+)
+async def enqueue_batch_download(
+    body: BatchDownloadRequest,
+    usecase: DownloadUseCaseDep,
+) -> DownloadJobResponse:
+    try:
+        job = await usecase.enqueue_batch(body.source_urls, body.format_id)
     except DomainError as exc:
         _raise_http_for_domain_error(exc)
 
