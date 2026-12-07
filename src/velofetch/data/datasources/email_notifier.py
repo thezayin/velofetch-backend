@@ -19,7 +19,7 @@ async def send_contact_alert_email(
         return False
 
     payload = {
-        "from": "VeloFetch Alerts <alerts@velofetch.app>",
+        "from": "VeloFetch <onboarding@resend.dev>",
         "to": [settings.admin_alert_email],
         "subject": f"[VeloFetch Contact] {reference_id} from {sender_name}",
         "text": (
