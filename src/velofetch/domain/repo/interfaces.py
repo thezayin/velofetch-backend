@@ -1,0 +1,35 @@
+from abc import ABC, abstractmethod
+
+from velofetch.domain.entities.media import (
+    ContactSubmission,
+    DownloadJob,
+    PageScanResult,
+)
+
+
+class ComplianceRepository(ABC):
+    @abstractmethod
+    async def is_blocked(self, url: str) -> bool:
+        """Return True if the URL or root domain is DMCA-blocklisted."""
+
+
+class MediaExtractorRepository(ABC):
+    @abstractmethod
+    async def inspect_url(self, url: str) -> PageScanResult:
+        """Inspect a single video URL or multi-video webpage without downloading."""
+
+
+class DownloadQueueRepository(ABC):
+    @abstractmethod
+    async def enqueue_download(self, source_url: str, format_id: str) -> DownloadJob:
+        """Push a download + merge job onto the background queue."""
+
+    @abstractmethod
+    async def get_job_status(self, job_id: str) -> DownloadJob | None:
+        """Fetch current status and signed R2 download URL for a job."""
+
+
+class ContactRepository(ABC):
+    @abstractmethod
+    async def save_submission(self, submission: ContactSubmission) -> str:
+        """Persist a GDPR-compliant contact message and return its record ID."""
