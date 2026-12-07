@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     r2_access_key_id: str = ""
     r2_secret_access_key: str = ""
     r2_bucket_name: str = "velofetch-temp"
+    r2_region_name: str = "eu-west-2"
     r2_presigned_ttl_seconds: int = 900
 
     # Network Resilience (Proxy Pool, Optional Cookie Jar & Retries)

@@ -12,7 +12,7 @@ log = get_logger(__name__)
 
 
 class R2MediaStorageRepositoryImpl(MediaStorageRepository):
-    """Uploads finished media or ZIP archives to Cloudflare R2 ($0 egress)."""
+    """Uploads finished media or ZIP archives to S3-compatible storage (Supabase / R2)."""
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
@@ -25,11 +25,17 @@ class R2MediaStorageRepositoryImpl(MediaStorageRepository):
             and self._settings.r2_access_key_id
             and self._settings.r2_secret_access_key
         ):
-            log.info("r2_not_configured_using_local_fallback", object_key=object_key)
+            log.info("storage_not_configured_using_local_fallback", object_key=object_key)
             return f"/api/v1/files/{os.path.basename(local_path)}"
 
         session = aioboto3.Session()
-        boto_config = Config(signature_version="s3v4", retries={"max_attempts": 3})
+        boto_config = Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+            retries={"max_attempts": 3},
+        )
 
         if local_path.endswith(".zip"):
             content_type = "application/zip"
@@ -44,7 +50,7 @@ class R2MediaStorageRepositoryImpl(MediaStorageRepository):
             aws_access_key_id=self._settings.r2_access_key_id,
             aws_secret_access_key=self._settings.r2_secret_access_key,
             config=boto_config,
-            region_name="auto",
+            region_name=self._settings.r2_region_name,
         ) as s3:
             await s3.upload_file(
                 Filename=local_path,
