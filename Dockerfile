@@ -45,4 +45,4 @@ USER velofetch
 
 EXPOSE 8000 9101
 
-CMD ["uvicorn", "velofetch.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+CMD ["sh", "-c", "uvicorn velofetch.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
