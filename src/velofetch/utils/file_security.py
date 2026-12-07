@@ -15,18 +15,24 @@ def verify_media_magic_bytes(file_path: str) -> None:
     with open(file_path, "rb") as f:
         header = f.read(32)
 
-    if header.startswith((b"MZ", b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"#!")):
+    if header.startswith(
+        (b"MZ", b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"#!")
+    ):
         log.critical("malicious_executable_blocked", file_path=file_path)
         raise ExtractionError("Security violation: non-media binary detected.")
 
     is_mp4_or_m4a = header[4:8] == b"ftyp"
     is_webm_or_mkv = header.startswith(b"\x1a\x45\xdf\xa3")
-    is_mp3 = header.startswith(b"ID3") or (header[0] == 0xFF and (header[1] & 0xE0) == 0xE0)
+    is_mp3 = header.startswith(b"ID3") or (
+        header[0] == 0xFF and (header[1] & 0xE0) == 0xE0
+    )
     is_ogg = header.startswith(b"OggS")
     is_avi_or_wav = header.startswith(b"RIFF") and header[8:12] in {b"AVI ", b"WAVE"}
 
     if not (is_mp4_or_m4a or is_webm_or_mkv or is_mp3 or is_ogg or is_avi_or_wav):
-        log.warning("invalid_media_header", file_path=file_path, header_hex=header[:12].hex())
+        log.warning(
+            "invalid_media_header", file_path=file_path, header_hex=header[:12].hex()
+        )
         raise ExtractionError("Downloaded file failed media integrity verification.")
 
 

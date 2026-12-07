@@ -6,8 +6,12 @@ from velofetch.domain.entities.media import JobStatus, Platform
 
 
 class InspectRequest(BaseModel):
-    url: str = Field(..., min_length=5, max_length=2048, description="Video URL or page URL")
-    turnstile_token: str | None = Field(default=None, description="Cloudflare Turnstile token")
+    url: str = Field(
+        ..., min_length=5, max_length=2048, description="Video URL or page URL"
+    )
+    turnstile_token: str | None = Field(
+        default=None, description="Cloudflare Turnstile token"
+    )
 
 
 class MediaFormatResponse(BaseModel):
@@ -56,6 +60,11 @@ class DownloadJobResponse(BaseModel):
     filename: str | None = None
     error_message: str | None = None
     expires_at: datetime | None = None
+    stage: str | None = None
+    progress: int | None = None
+    downloaded_bytes: int | None = None
+    total_bytes: int | None = None
+    upload_bytes: int | None = None
 
 
 class ContactRequest(BaseModel):

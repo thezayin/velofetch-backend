@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import Redis
 
 from velofetch.data.datasources.firebase_client import init_firestore_client
+from velofetch.presentation.routes.admin_dlq import router as admin_dlq_router
 from velofetch.presentation.routes.api_v1 import router as v1_router
 from velofetch.utils.config import get_settings
 from velofetch.utils.logger import configure_logging, get_logger
@@ -46,6 +47,7 @@ def create_app() -> FastAPI:
     )
     init_observability(app, settings)
     app.include_router(v1_router)
+    app.include_router(admin_dlq_router)
 
     @app.get("/health")
     async def health_check() -> dict[str, Any]:

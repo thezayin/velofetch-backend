@@ -40,5 +40,7 @@ async def send_contact_alert_email(
             log.info("contact_alert_email_sent", reference_id=reference_id)
             return True
     except Exception as exc:  # noqa: BLE001
-        log.warning("contact_alert_email_failed", reference_id=reference_id, error=str(exc))
+        log.warning(
+            "contact_alert_email_failed", reference_id=reference_id, error=str(exc)
+        )
         return False

@@ -23,7 +23,9 @@ def init_firestore_client(settings: Settings) -> Any | None:
                 cred = credentials.Certificate(cred_path)
                 firebase_admin.initialize_app(cred)
             else:
-                firebase_admin.initialize_app(options={"projectId": settings.firebase_project_id})
+                firebase_admin.initialize_app(
+                    options={"projectId": settings.firebase_project_id}
+                )
         client = firestore.client()
         log.info("firebase_firestore_connected")
         return client

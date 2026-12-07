@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 
 from velofetch.domain.entities.media import (
     ContactSubmission,
@@ -37,7 +38,12 @@ class DownloadQueueRepository(ABC):
 
 class MediaStorageRepository(ABC):
     @abstractmethod
-    async def store_and_sign(self, local_path: str, download_filename: str) -> str:
+    async def store_and_sign(
+        self,
+        local_path: str,
+        download_filename: str,
+        progress_callback: Callable[[int, int], None] | None = None,
+    ) -> str:
         """Upload finished media/archive file to storage and return a presigned URL."""
 
 

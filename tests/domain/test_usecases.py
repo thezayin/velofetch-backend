@@ -30,7 +30,9 @@ class FakeComplianceRepo(ComplianceRepository):
 
 class FakeExtractorRepo(MediaExtractorRepository):
     async def inspect_url(self, url: str) -> PageScanResult:
-        item = MediaItem(id="vid1", title="Test Clip", source_url=url, platform=Platform.TIKTOK)
+        item = MediaItem(
+            id="vid1", title="Test Clip", source_url=url, platform=Platform.TIKTOK
+        )
         return PageScanResult(
             source_url=url,
             platform=Platform.TIKTOK,
@@ -80,7 +82,9 @@ class FakeContactRepo(ContactRepository):
 
 @pytest.mark.asyncio
 async def test_inspect_url_succeeds_when_allowed() -> None:
-    usecase = InspectUrlUseCaseImpl(FakeComplianceRepo(blocked=False), FakeExtractorRepo())
+    usecase = InspectUrlUseCaseImpl(
+        FakeComplianceRepo(blocked=False), FakeExtractorRepo()
+    )
     result = await usecase.execute("  https://tiktok.com/@demo/video/1  ")
     assert result.platform == Platform.TIKTOK
     assert len(result.items) == 1
@@ -88,7 +92,9 @@ async def test_inspect_url_succeeds_when_allowed() -> None:
 
 @pytest.mark.asyncio
 async def test_inspect_url_rejects_dmca_blocked_domain() -> None:
-    usecase = InspectUrlUseCaseImpl(FakeComplianceRepo(blocked=True), FakeExtractorRepo())
+    usecase = InspectUrlUseCaseImpl(
+        FakeComplianceRepo(blocked=True), FakeExtractorRepo()
+    )
     with pytest.raises(BlockedDomainError):
         await usecase.execute("https://blocked-site.com/video")
 

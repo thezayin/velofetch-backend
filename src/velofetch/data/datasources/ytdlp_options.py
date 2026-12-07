@@ -100,7 +100,11 @@ class YtDlpClient:
             opts = self.build_options(extra_opts)
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=True)
-                title = str(info.get("title") or "velofetch_video") if info else "velofetch_video"
+                title = (
+                    str(info.get("title") or "velofetch_video")
+                    if info
+                    else "velofetch_video"
+                )
                 prepared = ydl.prepare_filename(info)
                 merged = os.path.splitext(prepared)[0] + ".mp4"
                 final_path = merged if os.path.exists(merged) else prepared

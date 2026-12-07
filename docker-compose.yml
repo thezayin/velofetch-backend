@@ -1,34 +1,116 @@
 services:
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
+    container_name: velofetch-redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   api:
-    build: .
+    image: velofetch-backend:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: velofetch-api
     restart: unless-stopped
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
+      APP_ENV: production
       REDIS_URL: redis://redis:6379/0
+      TMP_DOWNLOAD_DIR: /tmp/velofetch
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-change-me-in-production}
+    command: ["uvicorn", "velofetch.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
     ports:
       - "8000:8000"
+    volumes:
+      - velofetch_tmp:/tmp/velofetch
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   worker:
-    build: .
+    image: velofetch-backend:latest
+    container_name: velofetch-worker
     restart: unless-stopped
-    command: ["python", "-m", "velofetch.data.datasources.worker"]
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
+      APP_ENV: production
       REDIS_URL: redis://redis:6379/0
+      TMP_DOWNLOAD_DIR: /tmp/velofetch
+      WORKER_MAX_CONCURRENT_JOBS: ${WORKER_MAX_CONCURRENT_JOBS:-4}
+      WORKER_METRICS_PORT: "9101"
+    command: ["python", "-m", "velofetch.data.datasources.worker"]
+    ports:
+      - "9101:9101"
+    volumes:
+      - velofetch_tmp:/tmp/velofetch
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9101/metrics', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    stop_grace_period: 45s
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: velofetch-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus-alerts.yml:/etc/prometheus/prometheus-alerts.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      api:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: velofetch-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-velofetch-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3001:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana-provisioning:/etc/grafana/provisioning:ro
+      - ./grafana-dashboard.json:/var/lib/grafana/dashboards/velofetch-dashboard.json:ro
+    depends_on:
+      - prometheus
 
 volumes:
   redis_data:
+  velofetch_tmp:
+  prometheus_data:
+  grafana_data:

@@ -15,7 +15,9 @@ def test_extract_clean_url_from_messy_share_text() -> None:
 
 
 def test_detect_platform() -> None:
-    assert detect_platform("https://www.tiktok.com/@creator/video/123") == Platform.TIKTOK
+    assert (
+        detect_platform("https://www.tiktok.com/@creator/video/123") == Platform.TIKTOK
+    )
     assert detect_platform("https://www.instagram.com/reel/abc/") == Platform.INSTAGRAM
     assert detect_platform("https://youtu.be/dQw4w9WgXcQ") == Platform.YOUTUBE
     assert detect_platform("https://example.com/blog/post") == Platform.GENERIC

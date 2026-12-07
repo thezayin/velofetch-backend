@@ -3,11 +3,22 @@ import shutil
 
 import sentry_sdk
 from fastapi import FastAPI
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram
 from prometheus_fastapi_instrumentator import Instrumentator
 from sentry_sdk.types import Event, Hint
 
 from velofetch.utils.config import Settings
+
+RATE_LIMIT_REJECTIONS = Counter(
+    "velofetch_rate_limit_rejections_total",
+    "Total HTTP 429 rate-limit rejections by endpoint",
+    ["endpoint"],
+)
+
+ACTIVE_WORKER_JOBS = Gauge(
+    "velofetch_worker_active_jobs",
+    "Number of download jobs currently executing in the worker",
+)
 
 EXTRACTION_COUNTER = Counter(
     "velofetch_extractions_total",
@@ -31,7 +42,12 @@ def _scrub_sentry_event(event: Event, hint: Hint) -> Event | None:
         req.pop("env", None)
         headers = req.get("headers")
         if isinstance(headers, dict):
-            for sensitive in ("x-forwarded-for", "cf-connecting-ip", "authorization", "cookie"):
+            for sensitive in (
+                "x-forwarded-for",
+                "cf-connecting-ip",
+                "authorization",
+                "cookie",
+            ):
                 headers.pop(sensitive, None)
     event.pop("user", None)
     return event

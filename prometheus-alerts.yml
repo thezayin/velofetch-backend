@@ -1,0 +1,39 @@
+groups:
+  - name: velofetch-alerts
+    interval: 30s
+    rules:
+      - alert: VeloFetchHighRateLimitRejections
+        expr: "sum(rate(velofetch_rate_limit_rejections_total[5m])) > 1"
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP 429 rate-limit rejection rate"
+          description: "VeloFetch API is rejecting more than 1 request/sec due to sliding-window rate limits."
+
+      - alert: VeloFetchHighExtractionFailureRate
+        expr: 'sum by (platform) (rate(velofetch_extractions_total{outcome="error"}[10m])) / clamp_min(sum by (platform) (rate(velofetch_extractions_total[10m])), 0.001) > 0.25'
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High yt-dlp extraction failure rate on {{ $labels.platform }}"
+          description: "More than 25% of media extractions on {{ $labels.platform }} failed over the last 10 minutes."
+
+      - alert: VeloFetchWorkerConcurrencySaturation
+        expr: "velofetch_worker_active_jobs >= 4"
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Worker concurrency saturated ({{ $labels.instance }})"
+          description: "Worker has been at maximum concurrent job capacity (>= 4) for 3 minutes."
+
+      - alert: VeloFetchScrapeTargetDown
+        expr: "up == 0"
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus target {{ $labels.job }} ({{ $labels.instance }}) is down"
+          description: "Prometheus failed to scrape {{ $labels.job }} for more than 1 minute."

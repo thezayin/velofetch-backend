@@ -78,7 +78,9 @@ async def validate_public_url(raw_input: str) -> str:
         answers = await resolver.resolve(hostname, "A")
         for rdata in answers:
             if _is_forbidden_ip(rdata.to_text()):
-                raise UnsafeUrlError("Domain resolves to a private or internal IP range.")
+                raise UnsafeUrlError(
+                    "Domain resolves to a private or internal IP range."
+                )
     except UnsafeUrlError:
         raise
     except Exception as exc:

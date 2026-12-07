@@ -41,8 +41,12 @@ class YtDlpExtractorRepositoryImpl(MediaExtractorRepository):
                 extra_opts=extra_opts,
             )
         except Exception as exc:
-            log.warning("yt_dlp_inspect_failed", platform=platform.value, error=str(exc))
-            raise ExtractionError("Could not extract video information from this link.") from exc
+            log.warning(
+                "yt_dlp_inspect_failed", platform=platform.value, error=str(exc)
+            )
+            raise ExtractionError(
+                "Could not extract video information from this link."
+            ) from exc
 
         if not info:
             raise ExtractionError("No playable video streams found at this URL.")
@@ -123,7 +127,11 @@ class YtDlpExtractorRepositoryImpl(MediaExtractorRepository):
                 )
             )
 
-        formats = tuple(parsed_formats[-6:]) if parsed_formats else self._default_formats(platform)
+        formats = (
+            tuple(parsed_formats[-6:])
+            if parsed_formats
+            else self._default_formats(platform)
+        )
         return MediaItem(
             id=str(info.get("id") or "video"),
             title=str(info.get("title") or "Video"),

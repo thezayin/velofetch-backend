@@ -1,28 +1,48 @@
-FROM python:3.12-slim-bookworm
+# syntax=docker/dockerfile:1
+
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS builder
+
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=0
+
+WORKDIR /app
+
+# Install dependencies first for optimal Docker layer caching
+COPY pyproject.toml uv.lock* ./
+RUN uv sync --frozen --no-install-project --no-dev
+
+COPY README.md ./
+COPY src ./src
+RUN uv sync --frozen --no-dev && uv cache clean
+
+
+FROM python:3.12-slim-bookworm AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    UV_SYSTEM_PYTHON=1
+    PATH="/app/.venv/bin:$PATH" \
+    TMP_DOWNLOAD_DIR="/tmp/velofetch"
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Install ffmpeg and ca-certificates required by yt-dlp for media merging and TLS
+RUN apt-get -o Acquire::Retries=3 update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
     ffmpeg \
-    curl \
-    unzip \
     ca-certificates \
-    && curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# Create non-root runtime user and shared temp directory
+RUN groupadd --gid 1000 velofetch && \
+    useradd --uid 1000 --gid velofetch --shell /bin/bash --create-home velofetch && \
+    mkdir -p /app /tmp/velofetch && \
+    chown -R velofetch:velofetch /app /tmp/velofetch
 
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --no-install-project
 
-COPY src/ ./src/
-RUN uv sync --frozen --no-dev
+COPY --from=builder --chown=velofetch:velofetch /app/.venv /app/.venv
+COPY --from=builder --chown=velofetch:velofetch /app/src /app/src
 
-RUN mkdir -p /tmp/velofetch && useradd -m appuser && chown -R appuser:appuser /app /tmp/velofetch
-USER appuser
+USER velofetch
 
-EXPOSE 8000
+EXPOSE 8000 9101
+
 CMD ["uvicorn", "velofetch.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]

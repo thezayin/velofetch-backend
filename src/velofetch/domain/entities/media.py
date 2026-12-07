@@ -22,8 +22,8 @@ class JobStatus(StrEnum):
 @dataclass(frozen=True, slots=True)
 class MediaFormat:
     format_id: str
-    quality_label: str          # e.g., "1080p HD (No Watermark)", "Audio MP3"
-    ext: str                    # "mp4", "mp3", "webm"
+    quality_label: str  # e.g., "1080p HD (No Watermark)", "Audio MP3"
+    ext: str  # "mp4", "mp3", "webm"
     has_video: bool
     has_audio: bool
     is_watermark_free: bool = False
@@ -60,6 +60,11 @@ class DownloadJob:
     filename: str | None = None
     error_message: str | None = None
     expires_at: datetime | None = None
+    stage: str | None = None
+    progress: int | None = None
+    downloaded_bytes: int | None = None
+    total_bytes: int | None = None
+    upload_bytes: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

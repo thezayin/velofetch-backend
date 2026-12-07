@@ -20,10 +20,16 @@ class Settings(BaseSettings):
     max_file_size_mb: int = 500
     max_playlist_items: int = 50
     tmp_cleanup_max_age_seconds: int = 900  # 15 minutes
+    worker_max_concurrent_jobs: int = 4
+    worker_metrics_port: int = 9101
 
     # Redis & Security
     redis_url: str = "redis://localhost:6379/0"
     turnstile_secret_key: str = ""
+    admin_api_key: str = ""
+    rate_limit_inspect_per_minute: int = 20
+    rate_limit_download_per_minute: int = 10
+    rate_limit_batch_per_minute: int = 5
     sentry_dsn: str = ""
 
     # Cloudflare R2 (leave empty in local dev to use local fallback)

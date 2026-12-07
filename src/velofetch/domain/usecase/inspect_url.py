@@ -26,5 +26,7 @@ class InspectUrlUseCaseImpl(InspectUrlUseCase):
     async def execute(self, raw_url: str) -> PageScanResult:
         cleaned_url = raw_url.strip()
         if await self._compliance_repo.is_blocked(cleaned_url):
-            raise BlockedDomainError("This URL or domain is restricted due to a DMCA notice.")
+            raise BlockedDomainError(
+                "This URL or domain is restricted due to a DMCA notice."
+            )
         return await self._extractor_repo.inspect_url(cleaned_url)

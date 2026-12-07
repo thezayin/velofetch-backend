@@ -19,6 +19,7 @@ from velofetch.domain.repo.interfaces import (
     ContactRepository,
     DownloadQueueRepository,
 )
+from velofetch.domain.usecase.upload_policy import compute_media_cache_key
 from velofetch.utils.config import Settings
 from velofetch.utils.logger import get_logger
 from velofetch.utils.url_security import extract_registered_domain, validate_public_url
@@ -26,6 +27,7 @@ from velofetch.utils.url_security import extract_registered_domain, validate_pub
 log = get_logger(__name__)
 JOB_TTL_SECONDS = 1800
 DMCA_CACHE_TTL_SECONDS = 300
+MIN_REMAINING_CACHE_TTL_SECONDS = 300
 
 
 class RedisDownloadQueueRepositoryImpl(DownloadQueueRepository):
@@ -34,23 +36,85 @@ class RedisDownloadQueueRepositoryImpl(DownloadQueueRepository):
 
     async def enqueue_download(self, source_url: str, format_id: str) -> DownloadJob:
         safe_url = await validate_public_url(source_url)
+        cache_key = compute_media_cache_key(safe_url, format_id)
+
+        # 1. Fast deduplication hit: reuse existing R2 presigned URL if still fresh
+        cached_raw = await self._redis.get(cache_key)
+        cached_ttl = await cast(Awaitable[int], self._redis.ttl(cache_key))
+        if cached_raw and cached_ttl > MIN_REMAINING_CACHE_TTL_SECONDS:
+            cached = json.loads(cached_raw)
+            job_id = str(uuid.uuid4())
+            expires_raw = cached.get("expires_at")
+            payload = {
+                "job_id": job_id,
+                "job_type": "single",
+                "source_url": safe_url,
+                "format_id": format_id,
+                "status": JobStatus.READY.value,
+                "stage": "ready",
+                "progress": 100,
+                "filename": cached.get("filename"),
+                "download_url": cached.get("download_url"),
+                "expires_at": expires_raw,
+                "created_at": datetime.now(UTC).isoformat(),
+            }
+            await self._redis.setex(
+                f"velofetch:job:{job_id}", JOB_TTL_SECONDS, json.dumps(payload)
+            )
+            log.info("download_cache_hit", job_id=job_id, cache_key=cache_key)
+            return DownloadJob(
+                job_id=job_id,
+                source_url=safe_url,
+                format_id=format_id,
+                status=JobStatus.READY,
+                download_url=cached.get("download_url"),
+                filename=cached.get("filename"),
+                expires_at=datetime.fromisoformat(expires_raw) if expires_raw else None,
+                stage="ready",
+                progress=100,
+            )
+
+        # 2. Singleflight coalescing: attach to an active in-flight job if one exists
+        inflight_key = f"{cache_key}:inflight"
+        existing_job_id = await self._redis.get(inflight_key)
+        if existing_job_id:
+            existing_job = await self.get_job_status(existing_job_id)
+            if existing_job and existing_job.status in (
+                JobStatus.QUEUED,
+                JobStatus.PROCESSING,
+                JobStatus.READY,
+            ):
+                log.info("download_singleflight_coalesced", job_id=existing_job.job_id)
+                return existing_job
+
         job_id = str(uuid.uuid4())
         job = DownloadJob(
             job_id=job_id,
             source_url=safe_url,
             format_id=format_id,
             status=JobStatus.QUEUED,
+            stage="queued",
+            progress=0,
         )
         payload = {
             "job_id": job.job_id,
             "job_type": "single",
             "source_url": job.source_url,
             "format_id": job.format_id,
+            "cache_key": cache_key,
             "status": job.status.value,
+            "stage": "queued",
+            "progress": 0,
             "created_at": datetime.now(UTC).isoformat(),
         }
-        await self._redis.setex(f"velofetch:job:{job_id}", JOB_TTL_SECONDS, json.dumps(payload))
-        await cast(Awaitable[int], self._redis.lpush("velofetch:queue:downloads", json.dumps(payload)))
+        await self._redis.setex(
+            f"velofetch:job:{job_id}", JOB_TTL_SECONDS, json.dumps(payload)
+        )
+        await self._redis.setex(inflight_key, 300, job_id)
+        await cast(
+            Awaitable[int],
+            self._redis.lpush("velofetch:queue:downloads", json.dumps(payload)),
+        )
         return job
 
     async def enqueue_batch_download(
@@ -63,6 +127,8 @@ class RedisDownloadQueueRepositoryImpl(DownloadQueueRepository):
             source_url=safe_urls[0],
             format_id=format_id,
             status=JobStatus.QUEUED,
+            stage="queued",
+            progress=0,
         )
         payload = {
             "job_id": job.job_id,
@@ -71,10 +137,17 @@ class RedisDownloadQueueRepositoryImpl(DownloadQueueRepository):
             "source_urls": safe_urls,
             "format_id": job.format_id,
             "status": job.status.value,
+            "stage": "queued",
+            "progress": 0,
             "created_at": datetime.now(UTC).isoformat(),
         }
-        await self._redis.setex(f"velofetch:job:{job_id}", JOB_TTL_SECONDS, json.dumps(payload))
-        await cast(Awaitable[int], self._redis.lpush("velofetch:queue:downloads", json.dumps(payload)))
+        await self._redis.setex(
+            f"velofetch:job:{job_id}", JOB_TTL_SECONDS, json.dumps(payload)
+        )
+        await cast(
+            Awaitable[int],
+            self._redis.lpush("velofetch:queue:downloads", json.dumps(payload)),
+        )
         return job
 
     async def get_job_status(self, job_id: str) -> DownloadJob | None:
@@ -92,6 +165,8 @@ class RedisDownloadQueueRepositoryImpl(DownloadQueueRepository):
             filename=data.get("filename"),
             error_message=data.get("error_message"),
             expires_at=datetime.fromisoformat(expires_raw) if expires_raw else None,
+            stage=data.get("stage"),
+            progress=data.get("progress"),
         )
 
 
@@ -122,7 +197,9 @@ class HybridComplianceRepositoryImpl(ComplianceRepository):
             self._check_firestore_sync, domain, clean_url
         )
         if blocked_in_firestore:
-            await cast(Awaitable[int], self._redis.sadd("velofetch:dmca:domains", domain))
+            await cast(
+                Awaitable[int], self._redis.sadd("velofetch:dmca:domains", domain)
+            )
             await cast(
                 Awaitable[bool],
                 self._redis.expire("velofetch:dmca:domains", DMCA_CACHE_TTL_SECONDS),
@@ -177,11 +254,15 @@ class HybridContactRepositoryImpl(ContactRepository):
 
         await cast(
             Awaitable[int],
-            self._redis.hset("velofetch:gdpr:contacts", record_id, json.dumps(clean_payload)),
+            self._redis.hset(
+                "velofetch:gdpr:contacts", record_id, json.dumps(clean_payload)
+            ),
         )
 
         if self._db is not None:
-            await asyncio.to_thread(self._write_firestore_sync, record_id, clean_payload)
+            await asyncio.to_thread(
+                self._write_firestore_sync, record_id, clean_payload
+            )
 
         await send_contact_alert_email(
             self._settings,
@@ -199,4 +280,6 @@ class HybridContactRepositoryImpl(ContactRepository):
         try:
             db.collection("gdpr_contacts").document(record_id).set(payload)
         except Exception as exc:  # noqa: BLE001
-            log.error("firestore_contact_write_failed", record_id=record_id, error=str(exc))
+            log.error(
+                "firestore_contact_write_failed", record_id=record_id, error=str(exc)
+            )
