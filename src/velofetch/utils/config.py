@@ -52,9 +52,15 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
     admin_alert_email: str = ""
 
+    cors_origins_csv: str = "https://velofetch.app"
+
     @property
     def proxy_pool(self) -> list[str]:
         return [p.strip() for p in self.proxy_urls_csv.split(",") if p.strip()]
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins_csv.split(",") if o.strip()]
 
 
 @lru_cache
