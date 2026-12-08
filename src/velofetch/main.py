@@ -1,5 +1,6 @@
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from fastapi import FastAPI
@@ -7,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import Redis
 
 from velofetch.data.datasources.firebase_client import init_firestore_client
+from velofetch.data.datasources.worker import run_worker_loop
 from velofetch.presentation.routes.admin_dlq import router as admin_dlq_router
 from velofetch.presentation.routes.api_v1 import router as v1_router
 from velofetch.utils.config import get_settings
@@ -21,12 +23,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     configure_logging(settings.log_level)
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    worker_redis = Redis.from_url(settings.redis_url, decode_responses=True)
     app.state.redis = redis
     app.state.firestore = init_firestore_client(settings)
+
+    worker_task = asyncio.create_task(run_worker_loop(redis_client=worker_redis))
     log.info("velofetch_api_started", env=settings.app_env)
     try:
         yield
     finally:
+        worker_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await worker_task
+        await worker_redis.aclose()
         await redis.aclose()
         log.info("velofetch_api_stopped")
 
