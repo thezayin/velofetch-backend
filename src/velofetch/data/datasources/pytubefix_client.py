@@ -36,9 +36,6 @@ def download_youtube_with_pytubefix(
             kwargs: dict[str, Any] = {"client": client_name}
             if proxies:
                 kwargs["proxies"] = proxies
-            if client_name == "WEB" and po_token and visitor_data:
-                kwargs["use_po_token"] = True
-                kwargs["po_token_verifier"] = lambda: (visitor_data, po_token)
 
             yt = YouTube(url, **kwargs)
             if is_audio_only:
