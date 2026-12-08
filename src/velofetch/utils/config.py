@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     firebase_credentials_path: str = ""
     firebase_project_id: str = ""
     resend_api_key: str = ""
+    youtube_api_key: str = ""
     admin_alert_email: str = ""
 
     cors_origins_csv: str = "https://velofetch.app"

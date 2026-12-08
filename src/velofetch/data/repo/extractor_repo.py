@@ -1,6 +1,10 @@
 import asyncio
 from typing import Any
 
+from velofetch.data.datasources.youtube_api import (
+    extract_youtube_video_id,
+    fetch_youtube_video_metadata,
+)
 from velofetch.data.datasources.ytdlp_options import YtDlpClient
 from velofetch.domain.entities.errors import ExtractionError
 from velofetch.domain.entities.media import (
@@ -25,6 +29,37 @@ class YtDlpExtractorRepositoryImpl(MediaExtractorRepository):
     async def inspect_url(self, url: str) -> PageScanResult:
         safe_url = await validate_public_url(url)
         platform = detect_platform(safe_url)
+
+        if (
+            platform == Platform.YOUTUBE
+            and self._settings.youtube_api_key
+            and extract_youtube_video_id(safe_url)
+        ):
+            try:
+                yt_meta = await fetch_youtube_video_metadata(
+                    safe_url, self._settings.youtube_api_key
+                )
+                item = MediaItem(
+                    id=yt_meta["id"],
+                    title=yt_meta["title"],
+                    source_url=yt_meta["webpage_url"],
+                    platform=Platform.YOUTUBE,
+                    thumbnail_url=yt_meta.get("thumbnail"),
+                    author=yt_meta.get("uploader"),
+                    duration_seconds=yt_meta.get("duration"),
+                    formats=self._default_formats(Platform.YOUTUBE),
+                )
+                return PageScanResult(
+                    source_url=yt_meta["webpage_url"],
+                    platform=Platform.YOUTUBE,
+                    is_multi_video=False,
+                    items=(item,),
+                )
+            except Exception as exc:
+                log.warning("youtube_data_api_inspect_failed", error=str(exc))
+                raise ExtractionError(
+                    "Could not retrieve video metadata from YouTube."
+                ) from exc
 
         is_single_video_with_mix = "watch?v=" in safe_url and "list=RD" in safe_url
         extra_opts: dict[str, Any] = {
