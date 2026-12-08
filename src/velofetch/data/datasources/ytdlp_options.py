@@ -1,5 +1,6 @@
 import itertools
 import os
+import shutil
 import threading
 from typing import Any
 
@@ -46,6 +47,7 @@ class YtDlpClient:
             "no_warnings": True,
             "socket_timeout": self._settings.ytdlp_socket_timeout_seconds,
             "retries": 2,
+            "noplaylist": True,
         }
 
         proxy = self._rotator.next_proxy()
@@ -54,7 +56,9 @@ class YtDlpClient:
 
         cookie_path = self._settings.cookies_file_path
         if cookie_path and os.path.isfile(cookie_path):
-            opts["cookiefile"] = cookie_path
+            writable_cookie_path = "/tmp/velofetch-youtube-cookies.txt"
+            shutil.copyfile(cookie_path, writable_cookie_path)
+            opts["cookiefile"] = writable_cookie_path
 
         if extra_opts:
             opts.update(extra_opts)
