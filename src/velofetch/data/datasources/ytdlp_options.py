@@ -13,8 +13,13 @@ from tenacity import (
 )
 from yt_dlp.utils import DownloadError
 
+from velofetch.data.datasources.pytubefix_client import (
+    download_youtube_with_pytubefix,
+)
+from velofetch.domain.entities.media import Platform
 from velofetch.utils.config import Settings
 from velofetch.utils.logger import get_logger
+from velofetch.utils.url_security import detect_platform
 
 log = get_logger(__name__)
 
@@ -114,4 +119,19 @@ class YtDlpClient:
                 final_path = merged if os.path.exists(merged) else prepared
                 return final_path, title
 
-        return _attempt()
+        try:
+            return _attempt()
+        except DownloadError as exc:
+            if detect_platform(url) != Platform.YOUTUBE:
+                raise
+            log.warning(
+                "yt_dlp_youtube_failed_trying_pytubefix",
+                url=url,
+                error=str(exc),
+            )
+            return download_youtube_with_pytubefix(
+                url,
+                format_id=str(extra_opts.get("format") or "best"),
+                outtmpl=str(extra_opts.get("outtmpl") or "/tmp/velofetch/fallback.%(ext)s"),
+                proxy=self._rotator.next_proxy(),
+            )
