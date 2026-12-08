@@ -38,6 +38,7 @@ RUN groupadd --gid 1000 velofetch && \
 
 WORKDIR /app
 
+COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
 COPY --from=builder --chown=velofetch:velofetch /app/.venv /app/.venv
 COPY --from=builder --chown=velofetch:velofetch /app/src /app/src
 

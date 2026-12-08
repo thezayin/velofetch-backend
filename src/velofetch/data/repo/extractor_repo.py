@@ -26,9 +26,10 @@ class YtDlpExtractorRepositoryImpl(MediaExtractorRepository):
         safe_url = await validate_public_url(url)
         platform = detect_platform(safe_url)
 
+        is_single_video_with_mix = "watch?v=" in safe_url and "list=RD" in safe_url
         extra_opts: dict[str, Any] = {
             "extract_flat": "in_playlist",
-            "noplaylist": False,
+            "noplaylist": is_single_video_with_mix,
             "playlistend": self._settings.max_playlist_items,
             "skip_download": True,
         }

@@ -25,6 +25,7 @@ def test_ytdlp_client_builds_proxy_and_cookie_options(tmp_path: Path) -> None:
     opts_2 = client.build_options()
 
     assert opts_1["proxy"] == "http://proxy-a:8080"
-    assert opts_1["cookiefile"] == str(cookie_file)
+    assert opts_1["cookiefile"] == "/tmp/velofetch-youtube-cookies.txt"
+    assert Path(opts_1["cookiefile"]).read_text() == "# Netscape HTTP Cookie File\n"
     assert opts_1["skip_download"] is True
     assert opts_2["proxy"] == "http://proxy-b:8080"
