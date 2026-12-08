@@ -61,6 +61,21 @@ def build_zip_archive(zip_path: str, file_entries: list[tuple[str, str]]) -> str
     return zip_path
 
 
+def _format_user_error(raw_message: str, platform: str = "") -> str:
+    cleaned = _strip_ansi(raw_message)
+    lowered = cleaned.lower()
+    if "requested format is not available" in lowered:
+        if platform == "youtube":
+            return (
+                "Direct download is currently unavailable for this YouTube video "
+                "on our cloud server."
+            )
+        return "The requested video quality or format is unavailable for this link."
+    if "private video" in lowered or "video unavailable" in lowered:
+        return "This video is private, removed, or unavailable."
+    return cleaned
+
+
 async def process_single_job(
     redis: Redis,
     raw_payload: str,
@@ -306,7 +321,7 @@ async def process_single_job(
             {
                 "status": JobStatus.FAILED.value,
                 "stage": "failed",
-                "error_message": _strip_ansi(str(exc)),
+                "error_message": _format_user_error(str(exc), platform),
             }
         )
         failed_serialized = json.dumps(data)
