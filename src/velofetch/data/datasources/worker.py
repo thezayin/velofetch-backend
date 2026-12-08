@@ -342,6 +342,13 @@ async def process_single_job(
         for path in temp_files:
             if os.path.exists(path):
                 os.remove(path)
+        if os.path.isdir(settings.tmp_download_dir):
+            for entry in os.scandir(settings.tmp_download_dir):
+                if entry.is_file() and entry.name.startswith(job_id):
+                    try:
+                        os.remove(entry.path)
+                    except OSError:
+                        pass
 
 
 async def run_worker_loop(
