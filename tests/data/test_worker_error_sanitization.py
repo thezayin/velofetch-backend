@@ -34,3 +34,15 @@ def test_format_user_error_maps_youtube_unavailable_format() -> None:
 def test_format_user_error_preserves_other_sanitized_errors() -> None:
     raw = "\x1b[0;31mERROR:\x1b[0m HTTP Error 429: Too Many Requests"
     assert _format_user_error(raw, platform="tiktok") == "ERROR: HTTP Error 429: Too Many Requests"
+
+
+def test_format_user_error_maps_youtube_player_response_failure() -> None:
+    raw = (
+        "ERROR: [youtube] 6J4UetZWWuM: Failed to extract any player response; "
+        "please report this issue on https://github.com/yt-dlp/yt-dlp/issues"
+    )
+    msg = _format_user_error(raw, platform="youtube")
+    assert msg == (
+        "Direct download is currently unavailable for this YouTube video "
+        "on our cloud server."
+    )

@@ -64,7 +64,11 @@ def build_zip_archive(zip_path: str, file_entries: list[tuple[str, str]]) -> str
 def _format_user_error(raw_message: str, platform: str = "") -> str:
     cleaned = _strip_ansi(raw_message)
     lowered = cleaned.lower()
-    if "requested format is not available" in lowered:
+    if (
+        "requested format is not available" in lowered
+        or "failed to extract any player response" in lowered
+        or "sign in to confirm" in lowered
+    ):
         if platform == "youtube":
             return (
                 "Direct download is currently unavailable for this YouTube video "
