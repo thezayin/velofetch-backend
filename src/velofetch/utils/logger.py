@@ -11,6 +11,9 @@ def configure_logging(log_level: str = "INFO") -> None:
         level=getattr(logging, log_level.upper(), logging.INFO),
     )
 
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,

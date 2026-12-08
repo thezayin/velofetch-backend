@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     firebase_project_id: str = ""
     resend_api_key: str = ""
     youtube_api_key: str = ""
+    youtube_po_token: str = ""
+    youtube_visitor_data: str = ""
+    youtube_player_clients: str = "mweb,tv"
     admin_alert_email: str = ""
 
     cors_origins_csv: str = "https://velofetch.app"

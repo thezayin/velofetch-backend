@@ -56,7 +56,8 @@ def test_youtube_download_falls_back_to_pytubefix_on_ytdlp_error(tmp_path: Path)
             return _FakeStream()
 
     class _FakeYouTube:
-        def __init__(self, url: str, proxies=None) -> None:
+        def __init__(self, url: str, **kwargs) -> None:
+            self.kwargs = kwargs
             self.title = "Fallback YouTube Video"
             self.streams = _FakeStreams()
 
